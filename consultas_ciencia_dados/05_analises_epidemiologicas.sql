@@ -1,7 +1,8 @@
 -- ==============================================================================
 -- SCRIPT 05: CONSULTAS E ANÁLISES EPIDEMIOLÓGICAS (CIÊNCIA DE DADOS)
 -- OBJETIVO: Extrair indicadores de saúde pública, perfis demográficos, séries
---           temporais e correlações estatísticas a partir da tabela Fato.
+--           temporais, categorias ocupacionais e correlações estatísticas a 
+--           partir da tabela Fato e tabelas de dimensão.
 -- ==============================================================================
 
 -- ==============================================================================
@@ -20,21 +21,22 @@ SELECT
 FROM fato_dengue
 GROUP BY id_municip
 ORDER BY incidencia_por_100k DESC
-LIMIT 20;[cite: 3]
+LIMIT 20;
 
 
 -- ==============================================================================
 -- ANÁLISE 2: EVOLUÇÃO TEMPORAL E CURVA ACUMULADA (SÉRIE HISTÓRICA)
--- OBJETIVO: Analisar o comportamento da curva epidêmica ao longo dos meses e
---           acompanhar a aceleração do volume acumulado de notificações.
+-- OBJETIVO: Analisar o comportamento da curva epidêmica ao longo dos meses de 2025
+--           e acompanhar a aceleração do volume acumulado de notificações.
 -- ==============================================================================
 SELECT
     mes,
     COUNT(*) AS casos,
     SUM(COUNT(*)) OVER (ORDER BY mes) AS acumulado
 FROM fato_dengue
+WHERE mes >= '2025-01-01' AND mes < '2026-01-01'
 GROUP BY mes
-ORDER BY mes;[cite: 3]
+ORDER BY mes;
 
 
 -- ==============================================================================
@@ -48,7 +50,7 @@ SELECT
     ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS percentual
 FROM fato_dengue fd
 JOIN sexo s ON s.codigo = fd.cs_sexo
-GROUP BY s.descricao;[cite: 3]
+GROUP BY s.descricao;
 
 
 -- ==============================================================================
@@ -75,11 +77,40 @@ SELECT
     COUNT(*) AS total
 FROM fato_dengue
 GROUP BY faixa_etaria
-ORDER BY faixa_etaria;[cite: 3]
+ORDER BY faixa_etaria;
 
 
 -- ==============================================================================
--- ANÁLISE 5: CORRELAÇÃO DE PEARSON (POPULAÇÃO VS. VOLUME DE CASOS)
+-- ANÁLISE 5: DISTRIBUIÇÃO POR GRANDES GRUPOS DA CBO (FEATURE ENGINEERING)
+-- OBJETIVO: Mapear a prevalência das notificações entre as frentes de trabalho,
+--           extraindo o primeiro dígito estrutural do código CBO2002 para identificar
+--           o impacto socioeconômico sobre os diferentes setores produtivos.
+-- ==============================================================================
+SELECT 
+    CASE LEFT(LPAD(np.id_ocupa_n::text, 6, '0'), 1)
+        WHEN '0' THEN '0 - Forças armadas, policiais e bombeiros militares'
+        WHEN '1' THEN '1 - Membros superiores do poder público, dirigentes e gerentes'
+        WHEN '2' THEN '2 - Profissionais das ciências e das artes'
+        WHEN '3' THEN '3 - Técnicos de nivel médio'
+        WHEN '4' THEN '4 - Trabalhadores de serviços administrativos'
+        WHEN '5' THEN '5 - Trabalhadores dos serviços, vendedores do comércio'
+        WHEN '6' THEN '6 - Trabalhadores agropecuários, florestais e da pesca'
+        WHEN '7' THEN '7 - Trabalhadores da produção de bens e serviços industriais (I)'
+        WHEN '8' THEN '8 - Trabalhadores da produção de bens e serviços industriais (II)'
+        WHEN '9' THEN '9 - Trabalhadores em serviços de manutenção e reparação'
+        ELSE 'Não informado / Não aplicável'
+    END AS grande_grupo_cbo,
+    COUNT(*) AS total_casos,
+    ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS percentual
+FROM fato_dengue fd
+JOIN notificacao_pessoa np ON np.id_notificacao = fd.id_notificacao
+WHERE np.id_ocupa_n IS NOT NULL
+GROUP BY grande_grupo_cbo
+ORDER BY total_casos DESC;
+
+
+-- ==============================================================================
+-- ANÁLISE 6: CORRELAÇÃO DE PEARSON (POPULAÇÃO VS. VOLUME DE CASOS)
 -- OBJETIVO: Avaliar o coeficiente de correlação estatística entre o tamanho 
 --           populacional dos municípios e o volume total de surtos registrados.
 -- RESULTADO ESPERADO: Valores próximos a 1 indicam forte dependência linear.
@@ -93,4 +124,4 @@ FROM (
         MAX(populacao_estimada) AS populacao_estimada
     FROM fato_dengue
     GROUP BY id_municip
-) sub;[cite: 3]
+) sub;
